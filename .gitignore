@@ -1,0 +1,14 @@
+bin/
+data/
+keys/
+*.exe
+*.log
+*.db
+*.db-wal
+*.db-shm
+trust.json
+bundle*.json
+secrets.h
+secrets.h.txt
+*.key
+*.key.txt

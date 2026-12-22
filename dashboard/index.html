@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ProofGrid — Tamper-Evident Security Evidence</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">PG</div>
+      <div>
+        <h1>ProofGrid</h1>
+        <small>Tamper-evident wireless &amp; physical security log</small>
+      </div>
+    </div>
+    <nav class="nav" aria-label="Dashboard sections">
+      <button class="nav-btn active" data-tab="live">Live</button>
+      <button class="nav-btn" data-tab="nodes">Nodes</button>
+      <button class="nav-btn" data-tab="incidents">Incidents</button>
+      <button class="nav-btn" data-tab="detector">Detector Report</button>
+      <button class="nav-btn" data-tab="chaos">Chaos Panel</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="summary-strip">
+      <div class="stat-card">
+        <div class="stat-label">Committed Events (head)</div>
+        <div class="stat-value" id="stat-head">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Latest Signed Checkpoint</div>
+        <div class="stat-value" id="stat-ckpt">None</div>
+      </div>
+      <div class="stat-card brown">
+        <div class="stat-label">RaftKV Leader</div>
+        <div class="stat-value" id="stat-leader">—</div>
+      </div>
+      <div class="stat-card brown">
+        <div class="stat-label">Open Incidents</div>
+        <div class="stat-value" id="stat-incidents">0</div>
+      </div>
+    </section>
+
+    <!-- 1. LIVE EVENTS -->
+    <section id="tab-live" class="tab-panel active">
+      <div class="card">
+        <div class="card-header">
+          <h2>Live Event Stream</h2>
+          <div class="actions">
+            <button class="btn" id="btn-checkpoint">Sign Checkpoint Now</button>
+            <a class="btn secondary" href="/api/trust?download=1">Download trust.json</a>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Idx</th>
+                <th>Node</th>
+                <th>Seq</th>
+                <th>Type</th>
+                <th>Proof Status</th>
+                <th>Clock</th>
+                <th>Payload</th>
+              </tr>
+            </thead>
+            <tbody id="live-tbody">
+              <tr><td colspan="7" class="empty">Waiting for signed device events...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. NODES & RAFTKV -->
+    <section id="tab-nodes" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>Sensor &amp; Guard-Post Nodes</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Node</th>
+                <th>Role</th>
+                <th>Algorithm</th>
+                <th>Status</th>
+                <th>Last Seq</th>
+                <th>Last State</th>
+                <th>Temp (DHT11)</th>
+                <th>Last Seen</th>
+              </tr>
+            </thead>
+            <tbody id="nodes-tbody">
+              <tr><td colspan="8" class="empty">No registered nodes seen yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>RaftKV Cluster Status</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Node</th>
+                <th>HTTP Addr</th>
+                <th>Online</th>
+                <th>Role</th>
+                <th>Term</th>
+                <th>Commit / Applied</th>
+                <th>WAL Bytes</th>
+              </tr>
+            </thead>
+            <tbody id="raft-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. INCIDENTS -->
+    <section id="tab-incidents" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Correlated Incidents</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Severity</th>
+                  <th>Rule</th>
+                  <th>Events</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="incidents-tbody">
+                <tr><td colspan="5" class="empty">No incidents recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Incident Detail &amp; Offline Verification</h2>
+          </div>
+          <div id="incident-detail" class="mono-box">Select an incident to inspect details and export its self-contained evidence bundle.</div>
+          <div class="notice" style="margin-top: 12px;">
+            Verify offline (with Wi-Fi/network off):<br>
+            <code>proofgrid-verify bundle-inc-000001.json --trust trust.json</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. DETECTOR REPORT -->
+    <section id="tab-detector" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>RF-Sentinel Detector Report (EWMA + Hysteresis FSM)</h2>
+        </div>
+        <div class="notice">
+          Metrics below are from <strong>RF-Sentinel v3</strong> trace replay (<code>host/analyze.py</code> + C++ <code>detect.h</code> parity). Synthetic traces test adaptivity under baseline drift; replace with your own room captures using <code>analyze.py log</code> and <code>label</code>.
+        </div>
+        <div class="grid-2">
+          <div>
+            <svg viewBox="0 0 360 240" width="100%" style="background:#fbfcf8;border:1px solid var(--border-light);border-radius:10px;">
+              <line x1="45" y1="200" x2="330" y2="200" stroke="#556157" stroke-width="1.5"/>
+              <line x1="45" y1="20" x2="45" y2="200" stroke="#556157" stroke-width="1.5"/>
+              <line x1="45" y1="200" x2="330" y2="20" stroke="#cbb79f" stroke-dasharray="4 4" stroke-width="1.5"/>
+              <!-- EWMA+FSM curve -->
+              <polyline fill="none" stroke="#2d5f3e" stroke-width="3" points="45,200 47,42 52,32 70,26 160,22 330,20"/>
+              <!-- Oracle fixed curve -->
+              <polyline fill="none" stroke="#7a563b" stroke-width="2.5" stroke-dasharray="6 3" points="45,200 54,60 72,44 120,34 330,20"/>
+              <text x="145" y="228" font-size="11" fill="#17231b">False Positive Rate (FPR)</text>
+              <text x="12" y="120" font-size="11" fill="#17231b" transform="rotate(-90 12 120)">True Positive Rate</text>
+              <rect x="175" y="125" width="140" height="54" rx="6" fill="#ffffff" stroke="#dce2d5"/>
+              <line x1="184" y1="143" x2="206" y2="143" stroke="#2d5f3e" stroke-width="3"/>
+              <text x="212" y="147" font-size="11" fill="#17231b">EWMA+FSM (drift)</text>
+              <line x1="184" y1="164" x2="206" y2="164" stroke="#7a563b" stroke-width="2.5" stroke-dasharray="5 3"/>
+              <text x="212" y="168" font-size="11" fill="#17231b">Fixed oracle (drift)</text>
+            </svg>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Trace</th>
+                  <th>Detector</th>
+                  <th>TPR</th>
+                  <th>FPR</th>
+                  <th>FA / hr</th>
+                  <th>Latency (s)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Stationary (W)</td><td>EWMA+FSM</td><td>0.901</td><td>0.0000</td><td>0.0</td><td>5.2</td></tr>
+                <tr><td>Stationary (W)</td><td>Fixed oracle (7.47)</td><td>1.000</td><td>0.0000</td><td>0.0</td><td>0.0</td></tr>
+                <tr><td><strong>Drift (W)</strong></td><td><strong>EWMA+FSM</strong></td><td><strong>0.924</strong></td><td><strong>0.0169</strong></td><td><strong>4.7</strong></td><td>5.2</td></tr>
+                <tr><td>Drift (W)</td><td>Fixed oracle (7.47)</td><td>0.914</td><td>0.0226</td><td>31.4</td><td>2.6</td></tr>
+                <tr><td>Drift (2.4G S)</td><td>EWMA+FSM</td><td>0.924</td><td>0.0000</td><td>0.0</td><td>5.2</td></tr>
+                <tr><td>Drift (2.4G S)</td><td>Fixed oracle (30.7)</td><td>0.971</td><td>0.0682</td><td>67.7</td><td>0.0</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. CHAOS PANEL (LOCALHOST ONLY) -->
+    <section id="tab-chaos" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>Chaos Panel (Localhost Only)</h2>
+        </div>
+        <div class="notice" id="chaos-notice">
+          Kill or restart RaftKV cluster nodes mid-ingestion to verify zero acknowledged event loss.
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Node ID</th>
+                <th>Status</th>
+                <th>Role</th>
+                <th>Term</th>
+                <th>Commit / Last Log</th>
+                <th>Controls</th>
+              </tr>
+            </thead>
+            <tbody id="chaos-tbody"></tbody>
+          </table>
+        </div>
+        <div id="chaos-feedback" class="mono-box" style="margin-top:12px;">Ready.</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

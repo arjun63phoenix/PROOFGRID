@@ -1,0 +1,4 @@
+bin/
+history*.json
+*.log
+*.wal

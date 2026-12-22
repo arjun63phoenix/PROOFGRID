@@ -1,0 +1,16 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.22" }
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: make test
+      - name: Chaos run (kills, partitions, delays, frequent snapshots) must be linearizable
+        run: make build && ./bin/chaos -duration 20s -seed 1 -snapshot-every 50
+      - name: Checker must catch the deliberate stale-read bug
+        run: make chaos-bug

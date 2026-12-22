@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en" data-theme="aurora">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RaftKV — Distributed KV store with a linearizability chaos tester</title>
+<meta name="description" content="A 3–5 node Raft key-value store in Go (zero dependencies) with snapshots, ReadIndex reads, and a built-in chaos tester that proves linearizability under crashes, partitions and delays.">
+<meta property="og:title" content="RaftKV — Raft KV store + linearizability chaos tester">
+<meta property="og:description" content="Pure-Go Raft, fsynced WAL, snapshots, ReadIndex reads, and a chaos harness that checks every history for linearizability.">
+<meta property="og:image" content="assets/chaos-dashboard.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div class="glow-cursor" aria-hidden="true"></div>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="#home" aria-label="RaftKV home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2" opacity=".35"/><circle cx="16" cy="6" r="3.2" fill="var(--b)"/><circle cx="25" cy="21" r="3.2" fill="var(--a)"/><circle cx="7" cy="21" r="3.2" fill="var(--c)"/><path d="M16 6 25 21 7 21Z" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".6"/></svg>
+      RaftKV
+    </a>
+    <ul id="menu">
+      <li><a href="#features">Features</a></li>
+      <li><a href="#playground">Raft lab</a></li>
+      <li><a href="#architecture">Architecture</a></li>
+      <li><a href="#lab">Checker lab</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="#tech">Tech</a></li>
+      <li><a href="#about">About</a></li>
+    </ul>
+    <div class="nav-actions">
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch theme">◐ <span id="themeName">Aurora</span></button>
+      <a class="btn small primary" data-link="repo" href="#" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+    <button class="icon-btn burger" id="burger" type="button" aria-label="Menu" aria-expanded="false">☰</button>
+  </div>
+</header>
+
+<main>
+<!-- ============ HERO ============ -->
+<section class="hero" id="home">
+  <canvas id="heroCanvas" aria-hidden="true"></canvas>
+  <div class="wrap two">
+    <div>
+      <div class="eyebrow">Distributed systems · Go · zero dependencies</div>
+      <h1>A key-value store that <span class="grad-text">survives chaos</span> — and proves it.</h1>
+      <p class="sub">RaftKV is a from-scratch Raft cluster with an fsynced write-ahead log, snapshots and ReadIndex reads. A built-in chaos tester kills nodes, cuts the network and injects delay while clients hammer it, then a checker verifies every recorded history is <b>linearizable</b>.</p>
+      <div class="cta">
+        <a class="btn primary" href="#playground">▶ Try the Raft lab</a>
+        <a class="btn" data-link="repo" href="#" target="_blank" rel="noopener">View source ↗</a>
+        <a class="btn" href="#quickstart">Run it in 2 min</a>
+      </div>
+      <div class="pills"><span class="badge">Raft consensus</span><span class="badge">WAL + fsync</span><span class="badge">Snapshots</span><span class="badge">ReadIndex</span><span class="badge">Wing&amp;Gong checker</span><span class="badge">Windows ✓ Linux ✓</span></div>
+    </div>
+    <div class="term" aria-label="Real chaos run output">
+      <div class="term-bar"><i></i><i></i><i></i><span>chaos -seed 5 -duration 30s  (real output)</span></div>
+      <pre id="heroTerm" aria-live="off"></pre>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="stats">
+      <div class="card stat tilt"><b data-count="185858">0</b><span>operations verified linearizable</span></div>
+      <div class="card stat tilt"><b data-count="76">0</b><span>faults injected (kills, partitions, delays)</span></div>
+      <div class="card stat tilt"><b data-count="0">0</b><span>violations on the correct build</span></div>
+      <div class="card stat tilt"><b data-count="0">0</b><span>third-party dependencies</span></div>
+    </div>
+  </div>
+</section>
+
+<div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee"></div></div>
+
+<!-- ============ FEATURES ============ -->
+<section id="features">
+  <div class="wrap">
+    <div class="eyebrow reveal">What it does</div>
+    <h2 class="reveal">Everything a real replicated database needs — built by hand.</h2>
+    <p class="lead reveal">No hashicorp/raft, no etcd, no libraries. Every line of consensus, storage, networking and testing is in this repository.</p>
+    <div class="grid g3" id="featGrid"></div>
+  </div>
+</section>
+
+<!-- ============ RAFT LAB ============ -->
+<section id="playground">
+  <div class="wrap">
+    <div class="eyebrow reveal">Interactive</div>
+    <h2 class="reveal">Break a Raft cluster yourself.</h2>
+    <p class="lead reveal">A 5-node cluster running live in your browser. Kill the leader, cut the network, write to a stale leader — then watch Raft elect, repair and converge. Click any node to kill or revive it.</p>
+    <div class="sim reveal">
+      <div>
+        <div class="card sim-stage">
+          <canvas id="simCanvas" aria-label="Raft cluster simulation: five nodes"></canvas>
+          <div class="sim-hint">click a node to kill / revive · ring = election timer</div>
+        </div>
+        <div class="controls">
+          <button class="btn small ok" data-act="write" type="button">✎ Write</button>
+          <button class="btn small danger" data-act="killLeader" type="button">☠ Kill leader</button>
+          <button class="btn small danger" data-act="killRandom" type="button">☠ Kill random</button>
+          <button class="btn small danger" data-act="partition" type="button">✂ Partition leader</button>
+          <button class="btn small" data-act="writeOld" type="button">✎ Write to old leader</button>
+          <button class="btn small ok" data-act="heal" type="button">✚ Heal all</button>
+          <button class="btn small" data-act="slow" type="button" aria-pressed="false">🐢 Slow network</button>
+          <button class="btn small" data-act="reset" type="button">↺ Reset</button>
+          <label class="speed">speed <input id="speed" type="range" min="0.5" max="3" step="0.25" value="1"></label>
+        </div>
+      </div>
+      <div class="card logs">
+        <div class="legend"><span><i style="background:var(--b)"></i>leader</span><span><i style="background:var(--warn)"></i>candidate</span><span><i style="background:var(--a)"></i>follower</span><span>■ committed &nbsp;□ uncommitted &nbsp;┄ no-op</span></div>
+        <div id="simLogs"></div>
+        <div class="verdict ok" id="simSafety" style="margin:10px 0 0;padding:10px 12px"><div><b>Safety ✓</b><p>No two nodes disagree about any committed entry.</p></div></div>
+        <div class="eventlog" id="simEvents" aria-live="polite"></div>
+      </div>
+    </div>
+    <p class="note reveal">Honest label: this is a compact JavaScript simulation of the Raft protocol (elections, AppendEntries, commit rules) for teaching. The real implementation is the Go code in <code>internal/raft</code>, tested by the chaos harness below.</p>
+  </div>
+</section>
+
+<!-- ============ ARCHITECTURE ============ -->
+<section id="architecture">
+  <div class="wrap">
+    <div class="eyebrow reveal">Under the hood</div>
+    <h2 class="reveal">Follow a request through the system.</h2>
+    <p class="lead reveal">Pick a path. Each step lights up the components and network links involved. Click a step to jump to it.</p>
+    <div class="tabs reveal" role="tablist" id="archTabs"></div>
+    <div class="arch reveal">
+      <div class="card">
+        <svg id="archSvg" viewBox="0 0 600 340" role="img" aria-label="Architecture diagram">
+          <path class="flow" id="f-cl" d="M128 170H202"/>
+          <path class="flow" id="f-lw" d="M260 147V76"/>
+          <path class="flow" id="f-la" d="M312 156 450 84"/>
+          <path class="flow" id="f-lb" d="M312 184 450 256"/>
+          <path class="flow" id="f-lk" d="M260 193V264"/>
+          <path class="flow" id="f-ks" d="M205 296H128"/>
+          <g id="n-client"><rect class="box" x="12" y="148" width="116" height="44" rx="10"/><text x="70" y="170">Client</text><text class="sub" x="70" y="184">PUT / GET / DELETE</text></g>
+          <g id="n-leader"><rect class="box" x="205" y="148" width="110" height="44" rx="10"/><text x="260" y="170">Leader</text><text class="sub" x="260" y="184">raft node</text></g>
+          <g id="n-wal"><rect class="box" x="205" y="30" width="110" height="44" rx="10"/><text x="260" y="52">WAL</text><text class="sub" x="260" y="66">fsync JSON lines</text></g>
+          <g id="n-fa"><rect class="box" x="448" y="52" width="130" height="44" rx="10"/><text x="513" y="74">Follower A</text><text class="sub" x="513" y="88">own WAL</text></g>
+          <g id="n-fb"><rect class="box" x="448" y="244" width="130" height="44" rx="10"/><text x="513" y="266">Follower B</text><text class="sub" x="513" y="280">own WAL</text></g>
+          <g id="n-kv"><rect class="box" x="205" y="268" width="110" height="44" rx="10"/><text x="260" y="290">KV state</text><text class="sub" x="260" y="304">+ sessions</text></g>
+          <g id="n-snap"><rect class="box" x="12" y="274" width="116" height="44" rx="10"/><text x="70" y="296">raft.snap</text><text class="sub" x="70" y="310">atomic rename</text></g>
+        </svg>
+      </div>
+      <div class="card"><ol class="steps" id="archSteps"></ol></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CHECKER LAB ============ -->
+<section id="lab">
+  <div class="wrap">
+    <div class="eyebrow reveal">Interactive</div>
+    <h2 class="reveal">What does “linearizable” actually mean?</h2>
+    <p class="lead reveal">Every operation must appear to take effect at one instant between its start and its end, in an order that makes a plain variable behave correctly. Change what a read returned and watch the same search algorithm the Go checker uses accept or reject the history.</p>
+    <div class="card lab reveal">
+      <div class="scen" id="scen"></div>
+      <p id="scenText" class="note" style="margin:0 0 14px"></p>
+      <div class="tl"><div class="tl-in" id="tl"></div><div class="axis"><span>time →</span><span></span><span></span></div></div>
+      <div class="verdict" id="verdict"></div>
+      <p class="note">Bars are operations on one key (initially empty = 0). A dashed bar with no end is an <i>indeterminate</i> request (client timed out): it may or may not have happened. Numbered badges show one valid order the checker found.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RESULTS ============ -->
+<section id="results">
+  <div class="wrap">
+    <div class="eyebrow reveal">Evidence</div>
+    <h2 class="reveal">Verified runs — and a seeded bug it catches.</h2>
+    <p class="lead reveal">Each row is a real run of <code>bin/chaos</code>: concurrent clients, random faults, full history recorded, then checked per key. The last row proves the checker has teeth.</p>
+    <div class="grid g2">
+      <div class="card reveal tbl-wrap">
+        <table>
+          <thead><tr><th>Run</th><th>Nodes</th><th>Faults injected</th><th>Ops</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td class="n">seed 31</td><td>3</td><td>2 kill · 7 partition</td><td class="n">33,235</td><td class="tag-ok">LINEARIZABLE</td></tr>
+            <tr><td class="n">seed 32</td><td>5</td><td>2 delay · 2 kill · 4 partition</td><td class="n">34,569</td><td class="tag-ok">LINEARIZABLE</td></tr>
+            <tr><td class="n">seed 33</td><td>3</td><td>10 kill</td><td class="n">53,123</td><td class="tag-ok">LINEARIZABLE</td></tr>
+            <tr><td class="n">seed 34 · -race</td><td>3</td><td>3 delay · 5 kill</td><td class="n">19,639</td><td class="tag-ok">LINEARIZABLE</td></tr>
+            <tr><td class="n">race detector, halt-on-error</td><td>3</td><td>4 partition · 2 delay</td><td class="n">11,131</td><td class="tag-ok">LINEARIZABLE</td></tr>
+            <tr><td class="n">seed 5</td><td>3</td><td>3 delay · 1 kill · 2 partition</td><td class="n">25,817</td><td class="tag-ok">LINEARIZABLE</td></tr>
+            <tr><td class="n">author’s Windows laptop · 2 min</td><td>3</td><td>7 delay · 8 kill · 14 partition</td><td class="n">8,344</td><td class="tag-ok">LINEARIZABLE</td></tr>
+            <tr><td class="n">-stale-reads (bug on)</td><td>3</td><td>none</td><td class="n">31,607</td><td class="tag-bad">VIOLATION ✗</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card reveal">
+        <h3 style="margin:0 0 4px">Operations checked per run</h3>
+        <p class="note" style="margin:0 0 12px">Bars animate in when visible.</p>
+        <div class="bars" id="bars"></div>
+      </div>
+    </div>
+
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card reveal" id="bugs">
+        <h3 style="margin:0 0 10px">🐞 Bugs found along the way</h3>
+        <ul class="bugs" style="margin:0;padding-left:18px;color:var(--mut)">
+          <li><b style="color:var(--ink)">Harness leak (false alarm).</b> A failed run skipped cleanup, leaving node processes alive; the next run talked to a stale cluster and the checker “found” a violation. Fixed with deterministic shutdown, a port pre-check and per-run client IDs.</li>
+          <li><b style="color:var(--ink)">Windows file semantics.</b> Truncating an <code>O_APPEND</code> WAL fails with “Access is denied”, and open files can’t be renamed over. Fixed by rewriting the torn tail and closing handles before rename.</li>
+          <li><b style="color:var(--ink)">Snapshot commit bug (code review).</b> A stale heartbeat older than the snapshot could advance a follower’s commit index over a divergent, uncommitted tail. Reproduced with a failing unit test, then fixed.</li>
+          <li><b style="color:var(--ink)">Seeded stale read.</b> With <code>-stale-reads</code> the checker reports a violation within seconds — proof it can fail.</li>
+        </ul>
+      </div>
+      <div class="card reveal">
+        <h3 style="margin:0 0 10px">What the chaos tester injects</h3>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:10px">
+          <div class="card" style="padding:14px"><b>☠ Kill</b><p class="note" style="margin:6px 0 0">SIGKILL a node, restart it from WAL + snapshot.</p></div>
+          <div class="card" style="padding:14px"><b>✂ Partition</b><p class="note" style="margin:6px 0 0">Per-link TCP proxies block traffic both ways.</p></div>
+          <div class="card" style="padding:14px"><b>🐢 Delay</b><p class="note" style="margin:6px 0 0">Adds 90–200 ms to every raft message.</p></div>
+        </div>
+        <p class="note">Faults are seeded, so any failure can be replayed exactly with <code>-seed</code>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DASHBOARDS ============ -->
+<section id="dashboards">
+  <div class="wrap">
+    <div class="eyebrow reveal">Observability</div>
+    <h2 class="reveal">Two live dashboards, built in.</h2>
+    <p class="lead reveal">Real screenshots, captured during a faulted run. Click to enlarge.</p>
+    <div class="grid g2">
+      <figure class="reveal" style="margin:0"><img class="shot" src="assets/chaos-dashboard.png" alt="Chaos dashboard during a run" loading="lazy"><figcaption class="cap"><b>Chaos dashboard</b> — <code>./bin/chaos -interactive -ui 127.0.0.1:9090</code>. Kill, restart, partition, delay, heal, snapshot, run a workload and check linearizability from the browser.</figcaption></figure>
+      <figure class="reveal" style="margin:0"><img class="shot" src="assets/node-ui.png" alt="Single node UI" loading="lazy"><figcaption class="cap"><b>Node UI</b> — every <code>kvnode</code> serves a console at <code>/</code>: role, term, commit/applied index, snapshot info, replication lag, plus a key browser. Prometheus metrics at <code>/metrics</code>.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TECH ============ -->
+<section id="tech">
+  <div class="wrap">
+    <div class="eyebrow reveal">Technical deep-dive</div>
+    <h2 class="reveal">Design decisions, in detail.</h2>
+    <div class="reveal" style="margin-top:26px">
+      <details open><summary>Raft core — elections, replication, commit rule</summary><div class="body">
+        <p>Randomised 300–600 ms election timeouts, 50 ms heartbeats. A leader appends a no-op on election so entries from earlier terms commit safely (Raft §5.4.2). Commit only advances when a majority has matched an entry <i>of the current term</i>. Followers reject <code>AppendEntries</code> on log mismatch and the leader walks <code>nextIndex</code> back.</p></div></details>
+      <details><summary>Durability — fsynced JSON-lines WAL with torn-tail repair</summary><div class="body">
+        <p>Term, vote and log entries are written and <code>fsync</code>ed before any RPC reply. On startup the WAL is replayed; a half-written last line (from a crash mid-write) is detected and dropped. Compaction writes a temp file and atomically renames it.</p>
+        <div class="code"><button class="btn small copy" type="button">copy</button><pre><span class="cm">// order matters: persist, then answer</span>
+n.wal.Append(entries)   <span class="cm">// write + fsync</span>
+<span class="k">return</span> AppendResp{Term: n.term, Success: <span class="k">true</span>}</pre></div></div></details>
+      <details><summary>Exactly-once semantics — client sessions</summary><div class="body">
+        <p>Every request carries <code>(clientID, seq)</code>. The state machine remembers the last sequence per client and its result, so a retry after a timeout or leader change is applied once. Sessions are part of the snapshot, so dedup survives compaction and restarts.</p></div></details>
+      <details><summary>ReadIndex — linearizable reads without writing to the log</summary><div class="body">
+        <p>A read records the leader’s commit index, then waits for a heartbeat round acknowledged by a majority (proving it is still leader), waits until applied ≥ readIndex, and serves from local state. Concurrent reads share one heartbeat round (batching). <code>-log-reads</code> falls back to log-based reads for comparison.</p></div></details>
+      <details><summary>Snapshots, compaction and InstallSnapshot</summary><div class="body">
+        <p>Every N applied entries the KV state and sessions are serialised to <code>raft.snap</code> (temp file + atomic rename), then the WAL is compacted. The in-memory log is offset-based (<code>log[i − snapIndex]</code>). A follower that has fallen behind the snapshot receives it through <code>/raft/snapshot</code>.</p></div></details>
+      <details><summary>The linearizability checker</summary><div class="body">
+        <p>Histories are split per key (linearizability is local) and searched with the Wing &amp; Gong / Lowe depth-first algorithm with memoisation on (set of linearised ops, register state). Indeterminate operations are treated as possibly-never-completed. The lab above runs the same algorithm in JavaScript.</p></div></details>
+      <details><summary>Safety hardening — same-origin guard &amp; metrics</summary><div class="body">
+        <p>State-changing control endpoints reject cross-site requests (<code>Sec-Fetch-Site</code> / <code>Origin</code> check) so a web page you visit can’t drive the dashboard. <code>/metrics</code> exposes leader flag, term, commit/applied/snapshot index, WAL bytes and per-peer replication lag in Prometheus format.</p></div></details>
+    </div>
+    <div class="grid g3" style="margin-top:22px">
+      <div class="card reveal tilt"><h3 style="margin:0 0 8px">Stack</h3><p class="note" style="margin:0">Go 1.22 stdlib only · net/http · encoding/json · vanilla HTML/JS dashboards · GitHub Actions CI</p></div>
+      <div class="card reveal tilt"><h3 style="margin:0 0 8px">Code size</h3><p class="note" style="margin:0">≈3,200 lines of Go + ≈650 lines of tests. Tests run under <code>-race</code> and <code>go vet</code>.</p></div>
+      <div class="card reveal tilt"><h3 style="margin:0 0 8px">Runs on modest hardware</h3><p class="note" style="margin:0">Developed and tested on an 8 GB / dual-core laptop; the whole cluster is just three small processes.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ QUICKSTART ============ -->
+<section id="quickstart">
+  <div class="wrap">
+    <div class="eyebrow reveal">Get started</div>
+    <h2 class="reveal">Run it in two minutes.</h2>
+    <p class="lead reveal">Requires Go 1.22+. Works on Windows, macOS and Linux.</p>
+    <div class="grid g2">
+      <div class="reveal">
+        <h3>1 · Clone &amp; test</h3>
+        <div class="code"><button class="btn small copy" type="button">copy</button><pre>git clone <span data-site="repo">https://github.com/arjun63phoenix/raftkv</span>
+cd raftkv
+go test -race ./...</pre></div>
+        <h3>2 · Build &amp; run chaos</h3>
+        <div class="code"><button class="btn small copy" type="button">copy</button><pre>go build -o bin/kvnode ./cmd/kvnode
+go build -o bin/chaos  ./cmd/chaos
+./bin/chaos -duration 30s</pre></div>
+        <p class="note">On Windows PowerShell use <code>.\bin\chaos.exe</code> and <code>bin\kvnode.exe</code>.</p>
+      </div>
+      <div class="reveal">
+        <h3>3 · Open the live dashboard</h3>
+        <div class="code"><button class="btn small copy" type="button">copy</button><pre>./bin/chaos -interactive -ui 127.0.0.1:9090
+<span class="cm"># then open http://127.0.0.1:9090</span></pre></div>
+        <h3>4 · Watch the checker catch a bug</h3>
+        <div class="code"><button class="btn small copy" type="button">copy</button><pre>./bin/chaos -duration 10s -stale-reads -faults ""
+<span class="cm"># RESULT: NOT LINEARIZABLE</span></pre></div>
+        <p class="note">Re-run any failure exactly with <code>-seed N</code>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ROADMAP ============ -->
+<section id="roadmap">
+  <div class="wrap">
+    <div class="eyebrow reveal">What’s next</div>
+    <h2 class="reveal">Roadmap.</h2>
+    <div class="grid g3 road" style="margin-top:24px">
+      <div class="card reveal tilt"><h3 style="margin:0 0 6px">PreVote &amp; CheckQuorum</h3><p class="note" style="margin:0">Stop partitioned nodes from disrupting a healthy cluster with inflated terms.</p></div>
+      <div class="card reveal tilt"><h3 style="margin:0 0 6px">Membership changes</h3><p class="note" style="margin:0">Add and remove nodes safely (joint consensus / single-server changes).</p></div>
+      <div class="card reveal tilt"><h3 style="margin:0 0 6px">Chunked snapshots</h3><p class="note" style="margin:0">Stream large snapshots in pieces instead of one request.</p></div>
+      <div class="card reveal tilt"><h3 style="margin:0 0 6px">Leader leases</h3><p class="note" style="margin:0">Faster reads with bounded clock-drift assumptions — and a clock-skew nemesis to test them.</p></div>
+      <div class="card reveal tilt"><h3 style="margin:0 0 6px">Sharding</h3><p class="note" style="margin:0">Multiple Raft groups with key-range routing.</p></div>
+      <div class="card reveal tilt"><h3 style="margin:0 0 6px">Benchmarks &amp; tail latency</h3><p class="note" style="margin:0">Publish throughput/p99 curves and investigate multi-second p95 spikes during partitions.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ABOUT ============ -->
+<section id="about">
+  <div class="wrap">
+    <div class="eyebrow reveal">The builder</div>
+    <div class="about reveal">
+      <div class="avatar" id="avatar" aria-hidden="true">A</div>
+      <div>
+        <h2 style="margin-bottom:8px">Hi, I’m <span class="grad-text" data-site="name">Arjun</span>.</h2>
+        <p class="lead" style="margin-bottom:14px">A student engineer who likes building systems end to end and then trying to break them. RaftKV is my deep-dive into consensus, durability and correctness testing.</p>
+        <p style="color:var(--mut);margin:0 0 10px">Other projects: a <b style="color:var(--ink)">Guard Attendance System</b> (PocketBase backend, Expo Android app, React + Vite admin) and an <b style="color:var(--ink)">IPL Analytics &amp; Match Prediction</b> platform (Streamlit). I build and test everything on an 8 GB laptop.</p>
+        <div class="links">
+          <a class="btn" data-link="github" href="#" target="_blank" rel="noopener">GitHub ↗</a>
+          <a class="btn" data-link="linkedin" href="#" target="_blank" rel="noopener">LinkedIn ↗</a>
+          <a class="btn" data-link="email" href="#">Email</a>
+          <a class="btn primary" data-link="repo" href="#" target="_blank" rel="noopener">★ Star RaftKV</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© <span id="year"></span> <span data-site="name">RaftKV</span> · MIT License</span>
+    <span>Built with Go and vanilla JS · no frameworks, no trackers</span>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox"><img alt=""></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/site.js"></script>
+<script src="assets/js/hero.js"></script>
+<script src="assets/js/raft-sim.js"></script>
+<script src="assets/js/lincheck.js"></script>
+</body>
+</html>

@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>raftkv Chaos & Consensus Dashboard</title>
+<style>
+  :root{--bg:#090d1a;--card:#111729;--card2:#161f36;--line:#222d4d;--text:#e6ecff;--muted:#8a96b8;--green:#34d399;--blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;}
+  *{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--text);padding:18px 20px;line-height:1.4}
+  .wrap{max-width:1320px;margin:0 auto}
+  header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+  h1{margin:0;font-size:20px;display:flex;align-items:center;gap:10px}
+  .meta{color:var(--muted);font-size:12px}
+  .pill{padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;display:inline-block}
+  .p-run{background:rgba(96,165,250,.15);color:var(--blue);border:1px solid rgba(96,165,250,.35)}
+  .p-ok{background:rgba(52,211,153,.15);color:var(--green);border:1px solid rgba(52,211,153,.35)}
+  .p-bad{background:rgba(248,113,113,.18);color:var(--red);border:1px solid rgba(248,113,113,.45)}
+  .p-warn{background:rgba(251,191,36,.15);color:var(--amber);border:1px solid rgba(251,191,36,.35)}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .v{font-size:21px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+  .subv{font-size:11px;color:var(--muted);margin-top:2px}
+
+  .grid-main{display:grid;grid-template-columns:1.5fr 1fr;gap:14px;margin-bottom:14px}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+  @media(max-width:980px){.grid-main,.grid-2{grid-template-columns:1fr}}
+
+  .nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+  .ncard{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:11px}
+  .ncard.down{opacity:.6;border-color:rgba(248,113,113,.35)}
+  .nhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .nstats{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:12px;margin-bottom:8px}
+  .nstats span{color:var(--muted)}
+  .nbtns{display:flex;gap:5px;flex-wrap:wrap}
+
+  button,input,select{background:#0b1122;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px}
+  button{background:#1d4ed8;border-color:#2563eb;cursor:pointer;font-weight:600}
+  button:hover{filter:brightness(1.12)}
+  button.sec{background:#192340;border-color:#2b385e}
+  button.warn{background:#92400e;border-color:#b45309}
+  button.danger{background:#991b1b;border-color:#dc2626}
+  button.good{background:#065f46;border-color:#059669}
+  button.sm{padding:3px 7px;font-size:11px}
+
+  .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+  .events{height:230px;overflow:auto;font-size:12px;background:#0a0f1d;border:1px solid var(--line);border-radius:7px;padding:8px}
+  .ev{padding:2px 0;border-bottom:1px solid rgba(34,45,77,.4)}
+  .ev.fault{color:var(--red)}
+  .ev.heal{color:var(--green)}
+  .ev.verdict{color:var(--amber);font-weight:700}
+  .toolbar{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+  svg.chart{width:100%;height:150px;display:block;background:#0a0f1d;border-radius:7px;border:1px solid var(--line)}
+  svg.topo{width:100%;height:210px;display:block;background:#0a0f1d;border-radius:7px;border:1px solid var(--line)}
+  a{color:var(--blue);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>raftkv Chaos &amp; Consensus Dashboard <span id="modePill" class="pill p-run">LIVE</span></h1>
+      <div class="meta">
+        Seed <span id="seed" class="mono">-</span> &middot;
+        Elapsed <span id="elapsed" class="mono">0.0s</span> &middot;
+        Read Mode: <span id="rmode" class="mono">-</span> &middot;
+        Snapshot Every: <span id="smode" class="mono">-</span>
+      </div>
+    </div>
+    <div id="verdictBox"></div>
+  </header>
+
+  <div class="kpis">
+    <div class="card"><div class="k">Throughput</div><div class="v" id="kTput">0/s</div><div class="subv" id="kOps">0 total</div></div>
+    <div class="card"><div class="k">ReadIndex vs Log</div><div class="v" id="kRead">-</div><div class="subv">GET / PUT / DEL</div></div>
+    <div class="card"><div class="k">Indeterminate</div><div class="v" id="kInfo">0</div><div class="subv" id="kOk">0 ok</div></div>
+    <div class="card"><div class="k">Leader &amp; Term</div><div class="v" id="kLeader">-</div><div class="subv" id="kFaults">faults: 0</div></div>
+    <div class="card"><div class="k">Snapshots / WAL</div><div class="v" id="kSnaps">0</div><div class="subv" id="kWal">0 B total</div></div>
+  </div>
+
+  <div class="grid-main">
+    <div class="card">
+      <div class="k" style="margin-bottom:8px">Cluster Nodes</div>
+      <div class="nodes" id="nodes"></div>
+    </div>
+    <div class="card">
+      <div class="k" style="margin-bottom:8px">Network Mesh &amp; Partitions</div>
+      <svg id="topo" class="topo" viewBox="0 0 420 210"></svg>
+      <div class="subv" style="margin-top:6px">Green = healthy &middot; Amber = delayed &middot; Red dashed = partitioned</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="k" style="margin-bottom:6px">Throughput (ops/sec, last 60s)</div>
+      <svg id="chartTput" class="chart" viewBox="0 0 500 150"></svg>
+    </div>
+    <div class="card">
+      <div class="k" style="margin-bottom:6px">Client Latency (p50 blue / p95 amber, ms)</div>
+      <svg id="chartLat" class="chart" viewBox="0 0 500 150"></svg>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="k" style="margin-bottom:8px">Chaos Controls &amp; KV Explorer</div>
+      <div class="toolbar">
+        <button class="danger" onclick="act('/api/action/kill?node=leader')">Kill Leader</button>
+        <button class="warn" onclick="act('/api/action/partition?node=leader')">Partition Leader</button>
+        <button class="warn" onclick="act('/api/action/delay?ms=150')">Delay 150ms</button>
+        <button class="good" onclick="act('/api/action/heal')">Heal All</button>
+        <button class="sec" onclick="act('/api/action/snapshot?node=all')">Snapshot All</button>
+        <button id="btnLoad" class="sec" style="display:none" onclick="toggleLoad()">Load: ON</button>
+        <button id="btnCheck" class="sec" style="display:none" onclick="runCheck()">Verify Linearizability</button>
+      </div>
+      <div class="toolbar">
+        <input id="kvKey" placeholder="key (e.g. demo)" style="width:120px">
+        <input id="kvVal" placeholder="value (for PUT)" style="flex:1;min-width:110px">
+        <button onclick="kvOp('get')">GET</button>
+        <button onclick="kvOp('put')">PUT</button>
+        <button class="sec" onclick="kvOp('delete')">DEL</button>
+      </div>
+      <div id="kvOut" class="mono" style="font-size:12px;color:var(--muted);min-height:20px"></div>
+    </div>
+
+    <div class="card">
+      <div class="k" style="margin-bottom:8px">Chaos &amp; Consensus Timeline</div>
+      <div id="events" class="events mono"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let loadActive = false;
+
+const fmtB = b => b < 1024 ? b+' B' : b < 1048576 ? (b/1024).toFixed(1)+' KB' : (b/1048576).toFixed(1)+' MB';
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function roleBadge(n){
+  if(!n.up) return `<span class="pill p-bad">${n.alive?'STARTING':'DOWN'}</span>`;
+  const r = n.status.Role;
+  const cls = r==='leader'?'p-ok':r==='candidate'?'p-warn':'p-run';
+  return `<span class="pill ${cls}">${r}${n.isolated?' (ISOLATED)':''}</span>`;
+}
+
+function drawTopo(nodes, links){
+  const svg = $('topo');
+  const N = nodes.length;
+  if(!N){ svg.innerHTML=''; return; }
+  const cx=210, cy=105, rad=N<=2?72:76;
+  const pos = nodes.map((_,i)=>{
+    const a = -Math.PI/2 + (2*Math.PI*i)/N;
+    return {x: cx + rad*Math.cos(a), y: cy + rad*Math.sin(a)};
+  });
+  let html = '';
+  const seen = new Set();
+  for(const l of (links||[])){
+    const key = Math.min(l.from,l.to)+'-'+Math.max(l.from,l.to);
+    if(seen.has(key)) continue;
+    seen.add(key);
+    const rev = links.find(x=>x.from===l.to && x.to===l.from);
+    const blocked = l.blocked || (rev && rev.blocked);
+    const delay = Math.max(l.delay_ms||0, (rev&&rev.delay_ms)||0);
+    const p1 = pos[l.from], p2 = pos[l.to];
+    let col = '#34d399', dash='', op='0.65';
+    if(blocked){ col='#f87171'; dash='5,4'; op='0.8'; }
+    else if(delay>0){ col='#fbbf24'; dash='4,3'; op='0.85'; }
+    html += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${col}" stroke-width="2" stroke-dasharray="${dash}" opacity="${op}"/>`;
+    if(!blocked && delay>0){
+      html += `<text x="${(p1.x+p2.x)/2}" y="${(p1.y+p2.y)/2-4}" fill="#fbbf24" font-size="9" text-anchor="middle">${delay}ms</text>`;
+    }
+  }
+  nodes.forEach((n,i)=>{
+    const p = pos[i];
+    const r = n.up ? n.status.Role : 'down';
+    const fill = !n.up ? '#3f1d28' : r==='leader' ? '#065f46' : r==='candidate' ? '#78350f' : '#1e3a8a';
+    const stroke = !n.up ? '#f87171' : r==='leader' ? '#34d399' : r==='candidate' ? '#fbbf24' : '#60a5fa';
+    html += `<circle cx="${p.x}" cy="${p.y}" r="22" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+    html += `<text x="${p.x}" y="${p.y+4}" fill="#e6ecff" font-size="12" font-weight="700" text-anchor="middle">${esc(n.id)}</text>`;
+  });
+  svg.innerHTML = html;
+}
+
+function drawChart(id, series, lines){
+  const svg = $(id);
+  const W=500, H=150, padL=38, padR=10, padT=12, padB=20;
+  let maxY = 1;
+  for(const pt of series){
+    for(const l of lines) maxY = Math.max(maxY, l.val(pt)||0);
+  }
+  maxY = Math.ceil(maxY * 1.15);
+  let out = '';
+  for(let g=0; g<=3; g++){
+    const y = padT + ((H-padT-padB)*g)/3;
+    const v = Math.round(maxY*(1-g/3));
+    out += `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#1c2540" stroke-width="1"/>`;
+    out += `<text x="${padL-5}" y="${y+3}" fill="#8a96b8" font-size="9" text-anchor="end">${v}</text>`;
+  }
+  if(series.length >= 2){
+    const dx = (W-padL-padR)/Math.max(1, series.length-1);
+    for(const l of lines){
+      const pts = series.map((pt,i)=>`${(padL+i*dx).toFixed(1)},${(H-padB - ((H-padT-padB)*(l.val(pt)||0))/maxY).toFixed(1)}`).join(' ');
+      out += `<polyline fill="none" stroke="${l.color}" stroke-width="2" points="${pts}"/>`;
+    }
+  }
+  svg.innerHTML = out;
+}
+
+function render(s){
+  $('seed').textContent = s.seed;
+  $('elapsed').textContent = s.elapsed_sec.toFixed(1)+'s';
+  $('rmode').textContent = s.stale_reads ? 'STALE BUG' : s.log_reads ? 'Log Reads' : 'ReadIndex';
+  $('smode').textContent = s.snap_every > 0 ? s.snap_every+' entries' : 'disabled';
+
+  const mp = $('modePill');
+  if(s.verdict){
+    mp.textContent = s.verdict;
+    mp.className = 'pill ' + (s.verdict==='LINEARIZABLE' ? 'p-ok' : 'p-bad');
+  } else if(s.interactive){
+    mp.textContent = 'INTERACTIVE';
+    mp.className = 'pill p-run';
+  }
+
+  $('btnLoad').style.display = s.interactive ? '' : 'none';
+  $('btnCheck').style.display = s.interactive ? '' : 'none';
+  loadActive = s.load_active;
+  $('btnLoad').textContent = 'Load: ' + (loadActive ? 'ON' : 'OFF');
+
+  if(s.verdict){
+    const ok = s.verdict === 'LINEARIZABLE';
+    $('verdictBox').innerHTML = `<span class="pill ${ok?'p-ok':'p-bad'}">${s.verdict}${s.verdict_key?' (key '+esc(s.verdict_key)+')':''} &middot; ${s.checked_ops} ops / ${s.check_ms}ms</span>`;
+  } else {
+    $('verdictBox').innerHTML = '';
+  }
+
+  const lastPt = s.series && s.series.length ? s.series[s.series.length-1] : {ops:0};
+  $('kTput').textContent = lastPt.ops + '/s';
+  $('kOps').textContent = `${s.total_ops} total`;
+  $('kRead').textContent = `${s.get_ops} / ${s.put_ops} / ${s.del_ops}`;
+  $('kInfo').textContent = s.info_ops;
+  $('kOk').textContent = `${s.ok_ops} ok`;
+
+  const leaders = (s.nodes||[]).filter(n=>n.up && n.status.Role==='leader');
+  const maxTerm = Math.max(0, ...(s.nodes||[]).filter(n=>n.up).map(n=>n.status.Term));
+  $('kLeader').textContent = (leaders.length ? leaders.map(l=>l.id).join(',') : 'none') + ' · t' + maxTerm;
+  const fsum = Object.entries(s.fault_counts||{}).map(([k,v])=>`${k}:${v}`).join(' ') || 'none';
+  $('kFaults').textContent = 'faults: ' + fsum;
+
+  let totalSnaps = 0, totalWal = 0;
+  for(const n of (s.nodes||[])){
+    if(n.up){ totalSnaps += (n.status.SnapCount||0); totalWal += (n.status.WALBytes||0); }
+  }
+  $('kSnaps').textContent = totalSnaps;
+  $('kWal').textContent = fmtB(totalWal) + ' WAL';
+
+  $('nodes').innerHTML = (s.nodes||[]).map((n,i)=>{
+    const st = n.status || {};
+    return `<div class="ncard ${n.up?'':'down'}">
+      <div class="nhead">
+        <strong><a href="http://${esc(n.http)}/" target="_blank">${esc(n.id)}</a></strong>
+        ${roleBadge(n)}
+      </div>
+      <div class="nstats mono">
+        <div><span>term:</span> ${n.up?st.Term:'-'}</div>
+        <div><span>commit:</span> ${n.up?st.Commit:'-'}</div>
+        <div><span>applied:</span> ${n.up?st.Applied:'-'}</div>
+        <div><span>lastIdx:</span> ${n.up?st.LastIndex:'-'}</div>
+        <div><span>snapIdx:</span> ${n.up?st.SnapIndex:'-'}</div>
+        <div><span>logLen:</span> ${n.up?st.LogLen:'-'}</div>
+        <div><span>readIdx:</span> ${n.up?(st.ReadIndexOps||0):'-'}</div>
+        <div><span>wal:</span> ${n.up?fmtB(st.WALBytes||0):'-'}</div>
+      </div>
+      <div class="nbtns">
+        ${n.alive
+          ? `<button class="sm danger" onclick="act('/api/action/kill?node=${i}')">Kill</button>`
+          : `<button class="sm good" onclick="act('/api/action/restart?node=${i}')">Start</button>`}
+        <button class="sm warn" onclick="act('/api/action/partition?node=${i}')">Isolate</button>
+        <button class="sm sec" onclick="act('/api/action/snapshot?node=${i}')">Snap</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  drawTopo(s.nodes||[], s.links||[]);
+  drawChart('chartTput', s.series||[], [
+    {color:'#34d399', val:p=>p.ops},
+    {color:'#f87171', val:p=>p.info},
+  ]);
+  drawChart('chartLat', s.series||[], [
+    {color:'#60a5fa', val:p=>p.p50_ms},
+    {color:'#fbbf24', val:p=>p.p95_ms},
+  ]);
+
+  const evBox = $('events');
+  const atBottom = evBox.scrollHeight - evBox.scrollTop <= evBox.clientHeight + 24;
+  evBox.innerHTML = (s.events||[]).map(e=>`<div class="ev ${e.kind}">[${e.sec.toFixed(1).padStart(5,' ')}s] ${esc(e.msg)}</div>`).join('');
+  if(atBottom) evBox.scrollTop = evBox.scrollHeight;
+}
+
+async function poll(){
+  try{
+    const r = await fetch('/api/state');
+    if(r.ok) render(await r.json());
+  }catch(e){}
+}
+async function act(url){ await fetch(url,{method:'POST'}); poll(); }
+async function toggleLoad(){ await fetch('/api/action/workload?on='+(loadActive?'0':'1'),{method:'POST'}); poll(); }
+async function runCheck(){
+  $('kvOut').textContent = 'Running WGL linearizability checker...';
+  const r = await fetch('/api/action/check',{method:'POST'}).then(r=>r.json());
+  $('kvOut').textContent = `Check: ${r.linearizable?'LINEARIZABLE':'NOT LINEARIZABLE'} (${r.ops} ops in ${r.ms}ms)`;
+  poll();
+}
+async function kvOp(op){
+  const key = $('kvKey').value.trim(), val = $('kvVal').value;
+  if(!key){ $('kvOut').textContent='enter a key'; return; }
+  const r = await fetch('/api/kv',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,key,val})}).then(r=>r.json());
+  $('kvOut').textContent = r.error ? `ERROR: ${r.error}` : `${op.toUpperCase()} ${key} via ${r.node} -> HTTP ${r.status} (${r.latency_ms.toFixed(1)}ms)${r.body?': '+r.body:''}`;
+}
+
+poll(); setInterval(poll, 700);
+</script>
+</body>
+</html>

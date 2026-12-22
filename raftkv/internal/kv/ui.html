@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>raftkv node</title>
+<style>
+  :root{--bg:#0b1020;--card:#131a2e;--line:#222c4a;--text:#e6ecff;--muted:#8d99b8;--green:#34d399;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;}
+  *{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--text);padding:20px;line-height:1.45}
+  .wrap{max-width:980px;margin:0 auto}
+  h1{margin:0 0 4px;font-size:20px;display:flex;align-items:center;gap:10px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+  .badge{padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;text-transform:uppercase}
+  .leader{background:rgba(52,211,153,.15);color:var(--green);border:1px solid rgba(52,211,153,.35)}
+  .follower{background:rgba(96,165,250,.15);color:var(--blue);border:1px solid rgba(96,165,250,.35)}
+  .candidate{background:rgba(251,191,36,.15);color:var(--amber);border:1px solid rgba(251,191,36,.35)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:740px){.row{grid-template-columns:1fr}}
+  input,button{background:#0d1426;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:13px}
+  button{background:#1d4ed8;border-color:#2563eb;cursor:pointer;font-weight:600}
+  button:hover{background:#2563eb}
+  button.sec{background:#1b243f;border-color:#2e3b63}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase}
+  .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+  .msg{font-size:12px;color:var(--muted);min-height:18px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span id="nid">raftkv node</span> <span id="role" class="badge follower">-</span></h1>
+  <div class="sub">Term <span id="term">-</span> &middot; Leader: <span id="leader">-</span> &middot; <button class="sec" onclick="snap()">Take Snapshot</button></div>
+
+  <div class="grid">
+    <div class="card"><div class="k">Commit / Applied</div><div class="v" id="ca">-</div></div>
+    <div class="card"><div class="k">Last / Snap Index</div><div class="v" id="ls">-</div></div>
+    <div class="card"><div class="k">In-Mem Log / WAL</div><div class="v" id="lw">-</div></div>
+    <div class="card"><div class="k">ReadIndex / Log Ops</div><div class="v" id="ops">-</div></div>
+    <div class="card"><div class="k">Snapshots Taken</div><div class="v" id="sc">-</div></div>
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <div class="k" style="margin-bottom:8px">KV Console</div>
+      <div class="controls">
+        <input id="key" placeholder="key" style="width:110px">
+        <input id="val" placeholder="value (for PUT)" style="flex:1;min-width:120px">
+        <button onclick="kv('GET')">GET</button>
+        <button onclick="kv('PUT')">PUT</button>
+        <button class="sec" onclick="kv('DELETE')">DEL</button>
+      </div>
+      <div class="msg mono" id="msg"></div>
+      <div class="k" style="margin:12px 0 6px">Replication Lag (Leader only)</div>
+      <div id="lag" class="mono" style="font-size:12px;color:var(--muted)">-</div>
+    </div>
+    <div class="card">
+      <div class="k" style="margin-bottom:8px">State Machine Keys (<span id="kcount">0</span>)</div>
+      <div style="max-height:240px;overflow:auto">
+        <table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody id="ktbl"></tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const fmtB = b => b < 1024 ? b+' B' : b < 1048576 ? (b/1024).toFixed(1)+' KB' : (b/1048576).toFixed(1)+' MB';
+async function refresh(){
+  try{
+    const [st, ks] = await Promise.all([fetch('/status').then(r=>r.json()), fetch('/keys').then(r=>r.json())]);
+    $('nid').textContent = 'Node ' + st.ID;
+    const rb = $('role'); rb.textContent = st.Role; rb.className = 'badge ' + st.Role;
+    $('term').textContent = st.Term;
+    $('leader').textContent = st.Leader || 'none';
+    $('ca').textContent = st.Commit + ' / ' + st.Applied;
+    $('ls').textContent = st.LastIndex + ' / ' + st.SnapIndex;
+    $('lw').textContent = st.LogLen + ' / ' + fmtB(st.WALBytes||0);
+    $('ops').textContent = (st.ReadIndexOps||0) + ' / ' + (st.LogOps||0);
+    $('sc').textContent = st.SnapCount||0;
+    $('lag').textContent = st.Lag ? Object.entries(st.Lag).map(([k,v])=>`${k}: lag=${v}`).join('  ') || 'no peers' : 'not leader';
+    $('kcount').textContent = ks.total;
+    $('ktbl').innerHTML = (ks.entries||[]).map(e=>`<tr><td class="mono">${esc(e.key)}</td><td class="mono">${esc(e.val)}</td></tr>`).join('');
+  }catch(e){}
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function kv(m){
+  const k=$('key').value.trim(), v=$('val').value;
+  if(!k){$('msg').textContent='enter a key';return;}
+  const r=await fetch('/kv/'+encodeURIComponent(k),{method:m,body:m==='PUT'?v:undefined});
+  const t=await r.text();
+  const ld=r.headers.get('X-Leader');
+  $('msg').textContent = `${m} ${k} -> HTTP ${r.status}${ld?' (leader: '+ld+')':''}${t?': '+t.trim():''}`;
+  refresh();
+}
+async function snap(){
+  const r=await fetch('/snapshot',{method:'POST'});
+  $('msg').textContent = r.ok ? 'snapshot compacted' : await r.text();
+  refresh();
+}
+refresh(); setInterval(refresh, 800);
+</script>
+</body>
+</html>
